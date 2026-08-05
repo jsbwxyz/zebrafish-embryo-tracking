@@ -9,7 +9,7 @@ BROWSE_ALL = True   # if True, open one viewer and page through every training
                      # sample with n/p keys, instead of just the default one
 
 
-def launch_napari(s: Sample):
+def launch_napari(sample: Sample):
     try:
         import napari
     except ImportError:
@@ -17,21 +17,21 @@ def launch_napari(s: Sample):
               "Install with:  pip install \"napari[all]\"")
         return
 
-    sz, sy, sx = s.scale
-    scale4 = (1, sz, sy, sx)                                              # (t, z, y, x)
-    points = np.column_stack([s.t, s.z, s.y, s.x]).astype(float)          # [t,z,y,x]
-    tracks = np.column_stack([s.track, s.t, s.z, s.y, s.x]).astype(float)  # [id,t,z,y,x]
+    scale_z, scale_y, scale_x = sample.scale
+    scale_tzyx = (1, scale_z, scale_y, scale_x)                                                          # (t, z, y, x)
+    points = np.column_stack([sample.timepoints, sample.z_voxels, sample.y_voxels, sample.x_voxels]).astype(float)          # [t,z,y,x]
+    tracks = np.column_stack([sample.track, sample.timepoints, sample.z_voxels, sample.y_voxels, sample.x_voxels]).astype(float)  # [id,t,z,y,x]
     try:
         viewer = napari.Viewer()
-        viewer.add_image(s.img, name="embryo", colormap="green",
-                         scale=scale4, contrast_limits=(0, VMAX), rendering="mip")
+        viewer.add_image(sample.image, name="embryo", colormap="green",
+                         scale=scale_tzyx, contrast_limits=(0, VMAX), rendering="mip")
         viewer.add_points(points, name="detections", size=6,
-                          face_color="transparent", border_color="cyan", scale=scale4)
-        viewer.add_tracks(tracks, name="tracks", scale=scale4)
+                          face_color="transparent", border_color="cyan", scale=scale_tzyx)
+        viewer.add_tracks(tracks, name="tracks", scale=scale_tzyx)
         viewer.dims.ndisplay = 3
         napari.run()
-    except Exception as e:
-        print(f"napari could not open a window ({type(e).__name__}: {e}). "
+    except Exception as error:
+        print(f"napari could not open a window ({type(error).__name__}: {error}). "
               "This usually means no display is available (e.g. a headless server).")
 
 
@@ -48,40 +48,40 @@ def launch_napari_browser(root="data/train"):
         return
 
     paths = list(iter_sample_paths(root))
-    idx = [0]
+    current_index = [0]
 
-    def show(viewer, i):
-        s = load_sample(*paths[i])
-        sz, sy, sx = s.scale
-        scale4 = (1, sz, sy, sx)
-        points = np.column_stack([s.t, s.z, s.y, s.x]).astype(float)
-        tracks = np.column_stack([s.track, s.t, s.z, s.y, s.x]).astype(float)
+    def show(viewer, sample_index):
+        sample = load_sample(*paths[sample_index])
+        scale_z, scale_y, scale_x = sample.scale
+        scale_tzyx = (1, scale_z, scale_y, scale_x)
+        points = np.column_stack([sample.timepoints, sample.z_voxels, sample.y_voxels, sample.x_voxels]).astype(float)
+        tracks = np.column_stack([sample.track, sample.timepoints, sample.z_voxels, sample.y_voxels, sample.x_voxels]).astype(float)
         viewer.layers.clear()
-        viewer.add_image(s.img, name="embryo", colormap="green",
-                         scale=scale4, contrast_limits=(0, VMAX), rendering="mip")
+        viewer.add_image(sample.image, name="embryo", colormap="green",
+                         scale=scale_tzyx, contrast_limits=(0, VMAX), rendering="mip")
         viewer.add_points(points, name="detections", size=6,
-                          face_color="transparent", border_color="cyan", scale=scale4)
-        viewer.add_tracks(tracks, name="tracks", scale=scale4)
-        viewer.title = f"sample {i + 1}/{len(paths)}: {paths[i][1]}"
+                          face_color="transparent", border_color="cyan", scale=scale_tzyx)
+        viewer.add_tracks(tracks, name="tracks", scale=scale_tzyx)
+        viewer.title = f"sample {sample_index + 1}/{len(paths)}: {paths[sample_index][1]}"
 
     try:
         viewer = napari.Viewer()
 
         @viewer.bind_key("n")
         def next_sample(viewer):
-            idx[0] = (idx[0] + 1) % len(paths)
-            show(viewer, idx[0])
+            current_index[0] = (current_index[0] + 1) % len(paths)
+            show(viewer, current_index[0])
 
         @viewer.bind_key("p")
         def prev_sample(viewer):
-            idx[0] = (idx[0] - 1) % len(paths)
-            show(viewer, idx[0])
+            current_index[0] = (current_index[0] - 1) % len(paths)
+            show(viewer, current_index[0])
 
-        show(viewer, idx[0])
+        show(viewer, current_index[0])
         viewer.dims.ndisplay = 3
         napari.run()
-    except Exception as e:
-        print(f"napari could not open a window ({type(e).__name__}: {e}). "
+    except Exception as error:
+        print(f"napari could not open a window ({type(error).__name__}: {error}). "
               "This usually means no display is available (e.g. a headless server).")
 
 

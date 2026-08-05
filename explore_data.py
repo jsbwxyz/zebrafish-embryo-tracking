@@ -31,51 +31,54 @@ IMAGE_ZARR, GEFF = next(iter_sample_paths())     # default: the first sample fou
 
 @dataclass
 class Sample:
-    img: object         # zarr array, lazy -- only the slices you index actually get read
-    id2i: dict          # node id -> row index (edges reference ids, not rows)
-    t: np.ndarray       # per-detection timepoint
-    z: np.ndarray; y: np.ndarray; x: np.ndarray   # per-detection voxel coords
-    eid: np.ndarray     # (E,2) edges: (source_node_id, dest_node_id)
-    track: np.ndarray   # per-detection track id -- one id per physical cell
-    ncells: int
-    scale: tuple        # (z,y,x) microns per voxel, as loaded for this sample
+    image: object              # zarr array, lazy -- only the slices you index actually get read
+    id_to_index: dict          # node id -> row index (edges reference ids, not rows)
+    timepoints: np.ndarray     # per-detection timepoint
+    z_voxels: np.ndarray; y_voxels: np.ndarray; x_voxels: np.ndarray   # per-detection voxel coords
+    edge_ids: np.ndarray       # (E,2) edges: (source_node_id, dest_node_id)
+    track: np.ndarray          # per-detection track id -- one id per physical cell
+    cell_count: int
+    scale: tuple                # (z,y,x) microns per voxel, as loaded for this sample
 
 
-def assign_tracks(nid, eid):
+def assign_tracks(node_ids, edge_ids):
     # The ground truth encodes tracking as individual (source,dest) edges, not
     # track ids -- reconstructing cell identity is the inverse of what the real
     # pipeline does. Union-find groups chains of edges into one id per cell:
     # each detection starts in its own group, and each edge merges two groups.
 
-    id2i = {int(v): i for i, v in enumerate(nid)} # Translates row ID into row index
-    parent = list(range(len(nid)))
+    id_to_index = {int(node_id): row for row, node_id in enumerate(node_ids)}  # node id -> row index
+    parent = list(range(len(node_ids)))
 
-    def find(a):
-        while parent[a] != a:
-            parent[a] = parent[parent[a]]   # path compression
-            a = parent[a]
-        return a
+    def find(index):
+        while parent[index] != index:
+            parent[index] = parent[parent[index]]   # path compression
+            index = parent[index]
+        return index
 
-    for a, b in eid:
-        i, j = id2i.get(int(a)), id2i.get(int(b))
-        if i is not None and j is not None:
-            parent[find(i)] = find(j)
+    for source_id, dest_id in edge_ids:
+        source_row, dest_row = id_to_index.get(int(source_id)), id_to_index.get(int(dest_id))
+        if source_row is not None and dest_row is not None:
+            parent[find(source_row)] = find(dest_row)
 
-    roots = [find(i) for i in range(len(nid))]
-    remap = {r: k for k, r in enumerate(sorted(set(roots)))}
-    return id2i, np.array([remap[r] for r in roots]), len(remap)
+    roots = [find(row) for row in range(len(node_ids))]
+    remap = {root: new_id for new_id, root in enumerate(sorted(set(roots)))}
+    return id_to_index, np.array([remap[root] for root in roots]), len(remap)
 
 
 def load_sample(image_zarr=IMAGE_ZARR, geff=GEFF, scale=SCALE):
     """Importable from a notebook: load_sample(other_zarr_path, other_geff_path)."""
-    img = zarr.open(image_zarr, mode="r")
-    g = lambda p: zarr.open(f"{geff}/{p}", mode="r")[:]
-    nid = g("nodes/ids")
-    t = g("nodes/props/t/values").astype(int)
-    z, y, x = g("nodes/props/z/values"), g("nodes/props/y/values"), g("nodes/props/x/values")
-    eid = g("edges/ids")
-    id2i, track, ncells = assign_tracks(nid, eid)
-    return Sample(img, id2i, t, z, y, x, eid, track, ncells, scale)
+    image = zarr.open(image_zarr, mode="r")
+    load_prop = lambda prop_path: zarr.open(f"{geff}/{prop_path}", mode="r")[:]
+    node_ids = load_prop("nodes/ids")
+    timepoints = load_prop("nodes/props/t/values").astype(int)
+    z_voxels, y_voxels, x_voxels = (load_prop("nodes/props/z/values"),
+                                     load_prop("nodes/props/y/values"),
+                                     load_prop("nodes/props/x/values"))
+    edge_ids = load_prop("edges/ids")
+    id_to_index, track, cell_count = assign_tracks(node_ids, edge_ids)
+    return Sample(image, id_to_index, timepoints, z_voxels, y_voxels, x_voxels,
+                  edge_ids, track, cell_count, scale)
 
 
 def iter_samples(root=DATA_ROOT, scale=SCALE):
@@ -88,38 +91,43 @@ def iter_samples(root=DATA_ROOT, scale=SCALE):
         #   value back to the iterator
 
 
-def report(s: Sample):
+def report(sample: Sample):
     # Voxels are NOT isotropic (z is ~4x coarser than x/y) -- scale each axis by
     # its own step size before computing any distance, or motion stats/linking break.
-    sz, sy, sx = s.scale
-    Z, Y, X = s.z * sz, s.y * sy, s.x * sx
+    scale_z, scale_y, scale_x = sample.scale
+    z_microns, y_microns, x_microns = (sample.z_voxels * scale_z,
+                                        sample.y_voxels * scale_y,
+                                        sample.x_voxels * scale_x)
 
-    print(f"image shape (T,Z,Y,X): {s.img.shape}")
-    print(f"detections: {len(s.t)}   distinct cells (tracks): {s.ncells}   edges: {len(s.eid)}")
+    print(f"image shape (T,Z,Y,X): {sample.image.shape}")
+    print(f"detections: {len(sample.timepoints)}   distinct cells (tracks): {sample.cell_count}   edges: {len(sample.edge_ids)}")
 
-    outdeg = Counter(int(a) for a, _ in s.eid)
-    ndiv = sum(1 for v in outdeg.values() if v > 1)
-    print(f"cell divisions: {ndiv}  (a division = a node with 2 outgoing edges)")
+    out_degree = Counter(int(source_id) for source_id, _ in sample.edge_ids)
+    division_count = sum(1 for count in out_degree.values() if count > 1)
+    print(f"cell divisions: {division_count}  (a division = a node with 2 outgoing edges)")
 
     steps = [
-        (X[j] - X[i], Y[j] - Y[i], Z[j] - Z[i])
-        for a, b in s.eid
-        for i, j in [(s.id2i.get(int(a)), s.id2i.get(int(b)))]
-        if i is not None and j is not None
+        (x_microns[dest_row] - x_microns[source_row],
+         y_microns[dest_row] - y_microns[source_row],
+         z_microns[dest_row] - z_microns[source_row])
+        for source_id, dest_id in sample.edge_ids
+        for source_row, dest_row in [(sample.id_to_index.get(int(source_id)), sample.id_to_index.get(int(dest_id)))]
+        if source_row is not None and dest_row is not None
     ]
     speed = np.linalg.norm(np.array(steps), axis=1)
     print(f"step speed (µm/frame): median {np.median(speed):.2f}  95th pct {np.percentile(speed, 95):.2f}")
 
 
-def fig_overlay(s: Sample, timepoints=(0, 25, 50, 75)):
+def fig_overlay(sample: Sample, timepoints_to_show=(0, 25, 50, 75)):
     """One panel per timepoint: max-intensity projection with detections marked."""
-    tps = [tp for tp in timepoints if tp < s.img.shape[0]]
-    fig, axes = plt.subplots(1, len(tps), figsize=(4 * len(tps), 4.2))
-    for ax, tp in zip(axes, tps):
-        ax.imshow(s.img[tp].max(0), cmap="gray", vmin=0, vmax=VMAX)
-        m = s.t == tp
-        ax.scatter(s.x[m], s.y[m], s=120, facecolors="none", edgecolors="cyan", linewidths=1.5)
-        ax.set_title(f"t={tp}  ({int(m.sum())} cells)")
+    shown_timepoints = [timepoint for timepoint in timepoints_to_show if timepoint < sample.image.shape[0]]
+    fig, axes = plt.subplots(1, len(shown_timepoints), figsize=(4 * len(shown_timepoints), 4.2))
+    for ax, timepoint in zip(axes, shown_timepoints):
+        ax.imshow(sample.image[timepoint].max(0), cmap="gray", vmin=0, vmax=VMAX)
+        mask = sample.timepoints == timepoint
+        ax.scatter(sample.x_voxels[mask], sample.y_voxels[mask], s=120,
+                   facecolors="none", edgecolors="cyan", linewidths=1.5)
+        ax.set_title(f"t={timepoint}  ({int(mask.sum())} cells)")
         ax.set_xticks([]); ax.set_yticks([])
     fig.tight_layout()
     fig.savefig("overlay.png", dpi=110, bbox_inches="tight")
@@ -135,6 +143,6 @@ if __name__ == "__main__":
             print(geff)
             report(load_sample(image_zarr, geff))
     else:
-        s = load_sample()
-        report(s)
-        fig_overlay(s)
+        sample = load_sample()
+        report(sample)
+        fig_overlay(sample)
