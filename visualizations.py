@@ -12,8 +12,9 @@ import numpy as np
 from explore_data import Sample, load_sample, VMAX
 
 COLOR_BY          = "cell"   # 3D tracks: "cell" or "time"
-MAKE_TRACKS_GIF   = False    # slow: renders 45 rotated frames
-MAKE_MOVEMENT_GIF = False    # slow: renders one frame per timepoint
+MAKE_TRACKS_GIF   = True    # slow: renders 45 rotated frames
+MAKE_MOVEMENT_GIF = True    # slow: renders one frame per timepoint
+GIF_FRAME_DURATION = 0.20    # seconds/frame for both GIFs -- lower = faster
 
 
 def phys(s: Sample):
@@ -113,7 +114,7 @@ def fig_tracks_3d_gif(s: Sample):
         fig.tight_layout()
         frames.append(_capture_rgb(fig))
         plt.close(fig)
-    imageio.mimsave("tracks_3d.gif", frames, duration=0.12, loop=0)
+    imageio.mimsave("tracks_3d.gif", frames, duration=GIF_FRAME_DURATION, loop=0)
     print("saved tracks_3d.gif")
 
 
@@ -144,7 +145,7 @@ def fig_movement_gif(s: Sample):
         fig.tight_layout()
         frames.append(_capture_rgb(fig))
         plt.close(fig)
-    imageio.mimsave("movement.gif", frames, duration=0.1, loop=0)
+    imageio.mimsave("movement.gif", frames, duration=GIF_FRAME_DURATION, loop=0)
     print("saved movement.gif")
 
 

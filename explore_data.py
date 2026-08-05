@@ -17,7 +17,10 @@ DATA_ROOT  = "data/train"                        # dir of {embryo_id}_{fov}.zarr
 
 
 def iter_sample_paths(root=DATA_ROOT):
-    """Pair up every (image_zarr, geff) sample under a training directory."""
+    """Pair up every (image_zarr, geff) sample under the training directory.
+    Sorted to match sample_submission.csv's ordering (Kaggle's own canonical
+    order), not raw filesystem enumeration order, which is nondeterministic
+    across machines."""
     for zarr_path in sorted(glob.glob(f"{root}/*.zarr")):
         geff_path = zarr_path[:-len(".zarr")] + ".geff"
         yield f"{zarr_path}/0", geff_path
@@ -43,7 +46,8 @@ def assign_tracks(nid, eid):
     # track ids -- reconstructing cell identity is the inverse of what the real
     # pipeline does. Union-find groups chains of edges into one id per cell:
     # each detection starts in its own group, and each edge merges two groups.
-    id2i = {int(v): i for i, v in enumerate(nid)}
+
+    id2i = {int(v): i for i, v in enumerate(nid)} # Translates row ID into row index
     parent = list(range(len(nid)))
 
     def find(a):
@@ -80,6 +84,8 @@ def iter_samples(root=DATA_ROOT, scale=SCALE):
     data, only the small graph arrays and the image's lazy shape metadata."""
     for image_zarr, geff in iter_sample_paths(root):
         yield load_sample(image_zarr, geff, scale)
+        # the function will pause at yield, and hand one
+        #   value back to the iterator
 
 
 def report(s: Sample):
