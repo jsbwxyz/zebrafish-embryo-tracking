@@ -48,17 +48,24 @@ def cell_palette(sample: Sample, seed=0):
     return palette
 
 
-def fig_flow_field(sample: Sample):
+def fig_flow_field(sample: Sample, ax=None):
+    """Draws into `ax` if given (for combining into a shared figure); otherwise
+    creates its own standalone figure and saves it to flow_field.png as before."""
+    standalone = ax is None
     source_x, source_y, displacements, speed = displacement_steps(sample)
-    fig, ax = plt.subplots(figsize=(7, 7))
+    if standalone:
+        fig, ax = plt.subplots(figsize=(7, 7))
+    else:
+        fig = ax.figure
     quiver_plot = ax.quiver(source_x, source_y, displacements[:, 0], displacements[:, 1], speed,
                             cmap="plasma", angles="xy", scale_units="xy", scale=1, width=0.004)
     fig.colorbar(quiver_plot, ax=ax, shrink=0.7).set_label("step speed (µm/frame)")
     ax.set_xlabel("x (µm)"); ax.set_ylabel("y (µm)"); ax.set_aspect("equal")
     ax.invert_yaxis()
     ax.set_title("Per-step displacement field (arrow = frame-to-frame motion)")
-    fig.tight_layout(); fig.savefig("flow_field.png", dpi=120, bbox_inches="tight")
-    plt.close(fig); print("saved flow_field.png")
+    if standalone:
+        fig.tight_layout(); fig.savefig("flow_field.png", dpi=120, bbox_inches="tight")
+        plt.close(fig); print("saved flow_field.png")
 
 
 def _draw_tracks_3d(ax, sample: Sample, palette):
@@ -85,16 +92,23 @@ def _draw_tracks_3d(ax, sample: Sample, palette):
     return scatter_plot
 
 
-def fig_tracks_3d(sample: Sample):
+def fig_tracks_3d(sample: Sample, ax=None):
+    """Draws into `ax` if given (must have projection='3d'); otherwise creates
+    its own standalone figure and saves it to tracks_3d.png as before."""
+    standalone = ax is None
     palette = cell_palette(sample)
-    fig = plt.figure(figsize=(8, 7))
-    ax = fig.add_subplot(111, projection="3d")
+    if standalone:
+        fig = plt.figure(figsize=(8, 7))
+        ax = fig.add_subplot(111, projection="3d")
+    else:
+        fig = ax.figure
     scatter_plot = _draw_tracks_3d(ax, sample, palette)
     if COLOR_BY == "time":
         fig.colorbar(scatter_plot, ax=ax, shrink=0.6, pad=0.1).set_label("timepoint")
     ax.view_init(elev=18, azim=-60)
-    fig.tight_layout(); fig.savefig("tracks_3d.png", dpi=120, bbox_inches="tight")
-    plt.close(fig); print("saved tracks_3d.png")
+    if standalone:
+        fig.tight_layout(); fig.savefig("tracks_3d.png", dpi=120, bbox_inches="tight")
+        plt.close(fig); print("saved tracks_3d.png")
 
 
 def _capture_rgb(fig):

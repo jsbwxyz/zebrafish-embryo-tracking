@@ -26,7 +26,8 @@ def iter_sample_paths(root=DATA_ROOT):
         yield f"{zarr_path}/0", geff_path
 
 
-IMAGE_ZARR, GEFF = next(iter_sample_paths())     # default: the first sample found in DATA_ROOT
+SAMPLE_INDEX = 78                                # which training sample to use -- index into iter_sample_paths()
+IMAGE_ZARR, GEFF = list(iter_sample_paths())[SAMPLE_INDEX]
 
 
 @dataclass
@@ -39,6 +40,7 @@ class Sample:
     track: np.ndarray          # per-detection track id -- one id per physical cell
     cell_count: int
     scale: tuple                # (z,y,x) microns per voxel, as loaded for this sample
+    estimated_node_count: int   # geff's coarse estimate of true cell count (sparse labels undercount it)
 
 
 def assign_tracks(node_ids, edge_ids):
@@ -51,10 +53,10 @@ def assign_tracks(node_ids, edge_ids):
     parent = list(range(len(node_ids)))
 
     def find(index):
-        while parent[index] != index:
-            parent[index] = parent[parent[index]]   # path compression
-            index = parent[index]
-        return index
+        while parent[index] != index:              # a row pointing at itself is a group's root
+            parent[index] = parent[parent[index]]   # path compression: skip ahead 2 steps so future finds are faster
+            index = parent[index]                   # step toward the root
+        return index                                 # the root row, shared by every row in this group
 
     for source_id, dest_id in edge_ids:
         source_row, dest_row = id_to_index.get(int(source_id)), id_to_index.get(int(dest_id))
@@ -63,7 +65,7 @@ def assign_tracks(node_ids, edge_ids):
 
     roots = [find(row) for row in range(len(node_ids))]
     remap = {root: new_id for new_id, root in enumerate(sorted(set(roots)))}
-    return id_to_index, np.array([remap[root] for root in roots]), len(remap)
+    return id_to_index, np.array([remap[root] for root in roots], dtype=int), len(remap)
 
 
 def load_sample(image_zarr=IMAGE_ZARR, geff=GEFF, scale=SCALE):
@@ -76,9 +78,10 @@ def load_sample(image_zarr=IMAGE_ZARR, geff=GEFF, scale=SCALE):
                                      load_prop("nodes/props/y/values"),
                                      load_prop("nodes/props/x/values"))
     edge_ids = load_prop("edges/ids")
+    estimated_node_count = zarr.open(geff, mode="r").attrs["geff"]["extra"]["estimated_number_of_nodes"]
     id_to_index, track, cell_count = assign_tracks(node_ids, edge_ids)
     return Sample(image, id_to_index, timepoints, z_voxels, y_voxels, x_voxels,
-                  edge_ids, track, cell_count, scale)
+                  edge_ids, track, cell_count, scale, estimated_node_count)
 
 
 def iter_samples(root=DATA_ROOT, scale=SCALE):
