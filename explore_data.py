@@ -17,10 +17,10 @@ DATA_ROOT  = "data/train"                        # dir of {embryo_id}_{fov}.zarr
 
 
 def iter_sample_paths(root=DATA_ROOT):
-    """Pair up every (image_zarr, geff) sample under the training directory.
-    Sorted to match sample_submission.csv's ordering (Kaggle's own canonical
-    order), not raw filesystem enumeration order, which is nondeterministic
-    across machines."""
+    # Pair up every (image_zarr, geff) sample under the training directory.
+    # Sorted to match sample_submission.csv's ordering (Kaggle's own canonical
+    # order), not raw filesystem enumeration order, which is nondeterministic
+    # across machines.
     for zarr_path in sorted(glob.glob(f"{root}/*.zarr")):
         geff_path = zarr_path[:-len(".zarr")] + ".geff"
         yield f"{zarr_path}/0", geff_path
@@ -69,7 +69,7 @@ def assign_tracks(node_ids, edge_ids):
 
 
 def load_sample(image_zarr=IMAGE_ZARR, geff=GEFF, scale=SCALE):
-    """Importable from a notebook: load_sample(other_zarr_path, other_geff_path)."""
+    # Importable from a notebook: load_sample(other_zarr_path, other_geff_path).
     image = zarr.open(image_zarr, mode="r")
     load_prop = lambda prop_path: zarr.open(f"{geff}/{prop_path}", mode="r")[:]
     node_ids = load_prop("nodes/ids")
@@ -85,9 +85,9 @@ def load_sample(image_zarr=IMAGE_ZARR, geff=GEFF, scale=SCALE):
 
 
 def iter_samples(root=DATA_ROOT, scale=SCALE):
-    """Load every sample under a training directory, one at a time.
-    Cheap even across the whole dataset: report() below never reads pixel
-    data, only the small graph arrays and the image's lazy shape metadata."""
+    # Load every sample under a training directory, one at a time.
+    # Cheap even across the whole dataset: report() below never reads pixel
+    # data, only the small graph arrays and the image's lazy shape metadata.
     for image_zarr, geff in iter_sample_paths(root):
         yield load_sample(image_zarr, geff, scale)
         # the function will pause at yield, and hand one
@@ -122,7 +122,7 @@ def report(sample: Sample):
 
 
 def fig_overlay(sample: Sample, timepoints_to_show=(0, 25, 50, 75)):
-    """One panel per timepoint: max-intensity projection with detections marked."""
+    # One panel per timepoint: max-intensity projection with detections marked.
     shown_timepoints = [timepoint for timepoint in timepoints_to_show if timepoint < sample.image.shape[0]]
     fig, axes = plt.subplots(1, len(shown_timepoints), figsize=(4 * len(shown_timepoints), 4.2))
     for ax, timepoint in zip(axes, shown_timepoints):

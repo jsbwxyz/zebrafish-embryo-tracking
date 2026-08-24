@@ -18,14 +18,14 @@ GIF_FRAME_DURATION = 0.20    # seconds/frame for both GIFs -- lower = faster
 
 
 def physical_coords(sample: Sample):
-    """Detection coords in physical units (µm): x, y, z. See explore_data.py
-    for why this scaling (z ~4x coarser than x/y) matters for every distance."""
+    # Detection coords in physical units (µm): x, y, z. See explore_data.py
+    # for why this scaling (z ~4x coarser than x/y) matters for every distance.
     scale_z, scale_y, scale_x = sample.scale
     return sample.x_voxels * scale_x, sample.y_voxels * scale_y, sample.z_voxels * scale_z
 
 
 def displacement_steps(sample: Sample):
-    """Per-edge displacement (µm), with source positions and speed."""
+    # Per-edge displacement (µm), with source positions and speed.
     x_microns, y_microns, z_microns = physical_coords(sample)
     source_x, source_y, displacements = [], [], []
     for source_id, dest_id in sample.edge_ids:
@@ -41,7 +41,7 @@ def displacement_steps(sample: Sample):
 
 
 def cell_palette(sample: Sample, seed=0):
-    """One distinct, reproducible color per cell (shuffled so neighbors differ)."""
+    # One distinct, reproducible color per cell (shuffled so neighbors differ).
     rng = np.random.default_rng(seed)
     palette = plt.cm.gist_ncar(np.linspace(0.02, 0.98, sample.cell_count))
     rng.shuffle(palette)
@@ -49,8 +49,8 @@ def cell_palette(sample: Sample, seed=0):
 
 
 def fig_flow_field(sample: Sample, ax=None):
-    """Draws into `ax` if given (for combining into a shared figure); otherwise
-    creates its own standalone figure and saves it to flow_field.png as before."""
+    # Draws into `ax` if given (for combining into a shared figure); otherwise
+    # creates its own standalone figure and saves it to flow_field.png as before.
     standalone = ax is None
     source_x, source_y, displacements, speed = displacement_steps(sample)
     if standalone:
@@ -69,7 +69,7 @@ def fig_flow_field(sample: Sample, ax=None):
 
 
 def _draw_tracks_3d(ax, sample: Sample, palette):
-    """Shared drawing for the static 3D figure and its rotating GIF below."""
+    # Shared drawing for the static 3D figure and its rotating GIF below.
     x_microns, y_microns, z_microns = physical_coords(sample)
     if COLOR_BY == "cell":
         edge_color = lambda row: palette[sample.track[row]]
@@ -93,8 +93,8 @@ def _draw_tracks_3d(ax, sample: Sample, palette):
 
 
 def fig_tracks_3d(sample: Sample, ax=None):
-    """Draws into `ax` if given (must have projection='3d'); otherwise creates
-    its own standalone figure and saves it to tracks_3d.png as before."""
+    # Draws into `ax` if given (must have projection='3d'); otherwise creates
+    # its own standalone figure and saves it to tracks_3d.png as before.
     standalone = ax is None
     palette = cell_palette(sample)
     if standalone:
@@ -112,7 +112,7 @@ def fig_tracks_3d(sample: Sample, ax=None):
 
 
 def _capture_rgb(fig):
-    """Render the current figure to an (H, W, 3) uint8 array for a GIF frame."""
+    # Render the current figure to an (H, W, 3) uint8 array for a GIF frame.
     fig.canvas.draw()
     buffer = np.frombuffer(fig.canvas.buffer_rgba(), dtype=np.uint8)
     width, height = fig.canvas.get_width_height()
@@ -120,7 +120,7 @@ def _capture_rgb(fig):
 
 
 def fig_tracks_3d_gif(sample: Sample):
-    """Same 3D tracks figure, rotated a full turn -- one frame per 8 degrees."""
+    # Same 3D tracks figure, rotated a full turn -- one frame per 8 degrees.
     import imageio.v2 as imageio
     palette = cell_palette(sample)
     frames = []
@@ -137,7 +137,7 @@ def fig_tracks_3d_gif(sample: Sample):
 
 
 def fig_movement_gif(sample: Sample):
-    """MIP movie: one frame per timepoint, with a short motion trail per cell."""
+    # MIP movie: one frame per timepoint, with a short motion trail per cell.
     import imageio.v2 as imageio
     palette = cell_palette(sample)
     points_by_track = defaultdict(list)

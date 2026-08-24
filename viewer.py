@@ -36,10 +36,10 @@ def launch_napari(sample: Sample):
 
 
 def launch_napari_browser(root="data/train"):
-    """One persistent viewer, paging through every sample with n/p keys.
-    napari.run() blocks until the window closes, so this can't just loop
-    launch_napari() per sample -- instead it swaps each layer's data in place
-    on a keypress, the idiomatic napari pattern for browsing an image stack."""
+    # One persistent viewer, paging through every sample with n/p keys.
+    # napari.run() blocks until the window closes, so this can't just loop
+    # launch_napari() per sample -- instead it swaps each layer's data in place
+    # on a keypress, the idiomatic napari pattern for browsing an image stack.
     try:
         import napari
     except ImportError:
